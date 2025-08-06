@@ -19,11 +19,11 @@ public class ApplicationDbContext : DbContext
             entity.Property(e => e.Id).HasMaxLength(50);
             entity.Property(e => e.Name).HasMaxLength(200).IsRequired();
             entity.Property(e => e.Type).HasMaxLength(100).IsRequired();
-            entity.Property(e => e.Parameters).HasColumnType("nvarchar(max)");
-            entity.Property(e => e.Result).HasColumnType("nvarchar(max)");
-            entity.Property(e => e.ErrorMessage).HasColumnType("nvarchar(max)");
+            entity.Property(e => e.Parameters).HasColumnType("LONGTEXT");
+            entity.Property(e => e.Result).HasColumnType("LONGTEXT");
+            entity.Property(e => e.ErrorMessage).HasColumnType("LONGTEXT");
             entity.Property(e => e.CronExpression).HasMaxLength(100);
-            entity.Property(e => e.Status).HasConversion<string>();
+            entity.Property(e => e.Status).HasConversion<string>().HasColumnType("VARCHAR(50)");
         });
 
         base.OnModelCreating(modelBuilder);

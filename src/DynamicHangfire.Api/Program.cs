@@ -1,5 +1,6 @@
 using DynamicHangfire.Infrastructure.Data;
 using DynamicHangfire.Infrastructure.Extensions;
+using DynamicHangfire.Api.Services;
 using Hangfire;
 using Hangfire.Dashboard;
 using Microsoft.EntityFrameworkCore;
@@ -39,6 +40,9 @@ builder.Services.AddSwaggerGen(c =>
 // Infrastructure services
 builder.Services.AddInfrastructure(builder.Configuration);
 
+// Test service
+builder.Services.AddScoped<DatabaseTestService>();
+
 // CORS
 builder.Services.AddCors(options =>
 {
@@ -63,14 +67,37 @@ if (app.Environment.IsDevelopment())
     });
 }
 
-// Database migration
+// Database migration ve test
 using (var scope = app.Services.CreateScope())
 {
     var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+    var testService = scope.ServiceProvider.GetRequiredService<DatabaseTestService>();
+    
     try
     {
+        Log.Information("Veritabanı bağlantısı test ediliyor...");
+        var canConnect = await testService.TestDatabaseConnectionAsync();
+        
+        if (!canConnect)
+        {
+            Log.Error("Veritabanı bağlantısı başarısız!");
+            return;
+        }
+
+        Log.Information("Migration'lar uygulanıyor...");
         await context.Database.MigrateAsync();
-        Log.Information("Veritabanı migration'ları uygulandı");
+        Log.Information("Veritabanı migration'ları başarıyla uygulandı");
+
+        // Jobs tablosunu test et
+        var jobsTableWorking = await testService.TestJobsTableAsync();
+        if (jobsTableWorking)
+        {
+            Log.Information("Jobs tablosu başarıyla çalışıyor!");
+        }
+        else
+        {
+            Log.Warning("Jobs tablosu ile ilgili sorun var!");
+        }
     }
     catch (Exception ex)
     {
@@ -95,6 +122,33 @@ app.MapControllers();
 
 // Health check endpoint
 app.MapGet("/health", () => new { Status = "Healthy", Timestamp = DateTime.UtcNow });
+
+// Database test endpoint
+app.MapGet("/test/database", async (DatabaseTestService testService) => 
+{
+    var canConnect = await testService.TestDatabaseConnectionAsync();
+    var jobsTableWorking = await testService.TestJobsTableAsync();
+    
+    return new { 
+        DatabaseConnection = canConnect, 
+        JobsTableWorking = jobsTableWorking,
+        Timestamp = DateTime.UtcNow 
+    };
+});
+
+// Test job creation endpoint
+app.MapPost("/test/job", async (DatabaseTestService testService) => 
+{
+    try
+    {
+        var job = await testService.CreateTestJobAsync();
+        return Results.Ok(new { Success = true, JobId = job.Id, Message = "Test job created successfully" });
+    }
+    catch (Exception ex)
+    {
+        return Results.BadRequest(new { Success = false, Error = ex.Message });
+    }
+});
 
 Log.Information("Dynamic Hangfire API başlatılıyor...");
 
